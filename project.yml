@@ -1,0 +1,40 @@
+name: TVSpiegeln
+options:
+  bundleIdPrefix: de.mikiaelo2026          # <- "meinname" an allen 3 Stellen gleich ersetzen
+  deploymentTarget:
+    iOS: "17.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""              # leer lassen (Sideloadly signiert)
+    TARGETED_DEVICE_FAMILY: "1"
+targets:
+  TVSpiegeln:
+    type: application
+    platform: iOS
+    scheme: {}
+    sources: [App]
+    settings:
+      base:
+        INFOPLIST_FILE: Config/App-Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: de.mikiaelo2026.tvspiegeln
+        GENERATE_INFOPLIST_FILE: NO
+    dependencies:
+      - target: TVSpiegelnBroadcast
+      - sdk: ReplayKit.framework
+      - sdk: Network.framework
+  TVSpiegelnBroadcast:
+    type: app-extension
+    platform: iOS
+    sources: [Broadcast]
+    settings:
+      base:
+        INFOPLIST_FILE: Config/Broadcast-Info.plist
+        PRODUCT_BUNDLE_IDENTIFIER: de.mikiaelo2026.tvspiegeln.broadcast
+        GENERATE_INFOPLIST_FILE: NO
+    dependencies:
+      - sdk: ReplayKit.framework
+      - sdk: VideoToolbox.framework
+      - sdk: CoreImage.framework
+      - sdk: Network.framework

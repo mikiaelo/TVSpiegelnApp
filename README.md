@@ -1,95 +1,61 @@
-# TV Spiegeln – iPhone-Bildschirm auf dem Philips 55OLED707/12
+# TV Spiegeln 2.0: iPhone → Philips 55OLED707/12 mit Ton und geringer Verzögerung
 
-Spiegelt den Bildschirm deines iPhone 15 (iOS 17 bis iOS 27) über **Google Cast** auf den Fernseher.
-Der Philips 55OLED707/12 läuft mit Android TV und hat **Chromecast built-in**, deshalb muss auf dem TV
-nichts installiert werden. Die App nutzt den Standard-Empfänger von Google Cast, der auf jedem Chromecast vorhanden ist.
+Zwei Apps, die direkt miteinander sprechen:
 
-## So funktioniert es
+* **iPhone-App** nimmt Bildschirm und Ton auf, kodiert das Bild mit dem Hardware-Encoder (H.264)
+  und schickt beides sofort per WLAN an den Fernseher.
+* **Fernseher-App** (Android TV) empfängt den Strom und zeigt jedes Bild sofort an.
+  Der Ton läuft mit kleinem Puffer.
+
+Erwartete Verzögerung: etwa **0,2 bis 0,4 Sekunden** (abhängig vom WLAN).
 
 ```
-iPhone                                              Philips TV (Chromecast)
-┌─────────────────────────────┐                     ┌──────────────────────┐
-│ Broadcast-Extension         │  HTTP (WLAN)        │ Default Media        │
-│  ReplayKit → H.264 → HLS    │ ──────────────────▶ │ Receiver spielt      │
-│  Mini-Webserver :8080       │   live.m3u8 + .m4s  │ den Live-Stream      │
-└─────────────────────────────┘                     └──────────────────────┘
-┌─────────────────────────────┐   Google Cast       ▲
-│ App: TV wählen, Stream an   │ ────────────────────┘
-│ den TV senden               │
-└─────────────────────────────┘
+iPhone (Broadcast-Extension)                     Philips TV (App „TV Spiegeln“)
+ Bildschirm → drehen/skalieren → H.264 ──┐        ┌─→ Hardware-Decoder → Bild
+ App-Ton → PCM 16 Bit ───────────────────┴─ TCP ──┴─→ AudioTrack → Ton
+            findet den TV automatisch per Bonjour (_tvspiegeln._tcp)
 ```
 
-## Was du brauchst
+## Ordner
 
-* einen **Mac** mit **Xcode** (aktuelle Version, damit iOS 27 unterstützt wird)
-* eine **Apple-ID** (eine kostenlose reicht; die App läuft dann 7 Tage und muss danach neu installiert werden. Mit dem bezahlten Developer Program (99 €/Jahr) läuft sie 1 Jahr.)
-* [XcodeGen](https://github.com/yonaskolb/XcodeGen) und [CocoaPods](https://cocoapods.org):
-  ```bash
-  brew install xcodegen cocoapods
-  ```
+```
+App/, Broadcast/, Config/, project.yml   iPhone-App (wird von GitHub auf einem Mac gebaut)
+tv-app/                                  Fernseher-App (Android, wird von GitHub gebaut)
+.github/workflows/build.yml              baut beide Apps
+```
 
-## Installation
+## Bauen (GitHub)
 
-1. Diesen Ordner auf den Mac kopieren und im Terminal öffnen.
-2. In `project.yml` die Bundle-IDs `de.meinname…` durch etwas Eigenes ersetzen
-   (die Extension muss `<App-ID>.broadcast` heißen).
-3. Projekt erzeugen und Google-Cast-SDK installieren:
-   ```bash
-   xcodegen generate
-   pod install
-   open TVSpiegeln.xcworkspace      # wichtig: .xcworkspace, nicht .xcodeproj
-   ```
-4. In Xcode bei **beiden Targets** (TVSpiegeln und TVSpiegelnBroadcast) unter
-   *Signing & Capabilities* dein Team auswählen.
-5. iPhone per Kabel anschließen. Am iPhone unter *Einstellungen → Datenschutz & Sicherheit → Entwicklermodus*
-   den Entwicklermodus aktivieren. Dann in Xcode das iPhone als Ziel wählen und auf ▶ klicken.
-6. Bei einer kostenlosen Apple-ID: am iPhone unter *Einstellungen → Allgemein → VPN & Geräteverwaltung*
-   dem Entwickler vertrauen.
+1. In `project.yml` `meinname` an allen 3 Stellen **genauso wie in der alten Version** ersetzen.
+   Dann ersetzt Sideloadly die alte App, statt eine zweite anzulegen.
+2. Alles in ein **neues** GitHub-Repository hochladen. Danach `.github/workflows/build.yml` von Hand anlegen
+   (Add file → Create new file) und den Inhalt hineinkopieren.
+3. Unter **Actions** laufen zwei Jobs. Unten im Lauf gibt es zwei Downloads:
+   * **TVSpiegeln-iPhone**: enthält `TVSpiegeln.ipa`, die mit Sideloadly aufs iPhone kommt
+   * **TVSpiegeln-Fernseher**: enthält `TVSpiegeln-TV.apk` für den Fernseher
+
+## Fernseher-App installieren (per USB-Stick)
+
+1. `TVSpiegeln-TV.apk` auf einen USB-Stick kopieren (FAT32 oder exFAT).
+2. Am Fernseher im **Google Play Store** einen Dateimanager installieren, z. B. **„X-plore File Manager“** oder „File Commander“.
+3. USB-Stick in den Fernseher stecken, im Dateimanager die APK öffnen.
+4. Der Fernseher fragt nach **„Unbekannte Apps installieren“**. Für den Dateimanager **erlauben**, zurück, nochmals öffnen, **Installieren**.
+   (Alternativ: *Einstellungen → Geräteeinstellungen → Sicherheit & Einschränkungen → Unbekannte Quellen*.)
+5. „TV Spiegeln“ erscheint bei den Apps des Fernsehers.
 
 ## Benutzung
 
-1. Fernseher einschalten. iPhone und TV müssen im **selben WLAN** sein.
-2. App **TV Spiegeln** öffnen und den Zugriff auf das **lokale Netzwerk erlauben**.
-3. **„TV suchen“** antippen und den Philips-Fernseher wählen.
-4. **„Übertragung starten“** antippen, dann **„Übertragung starten“** im System-Dialog bestätigen.
-5. Nach etwa 3 Sekunden erscheint dein Bildschirm auf dem TV. Jetzt kannst du jede beliebige App öffnen.
-6. Zum Beenden auf die rote Statusleiste bzw. in der Kontrollzentrale auf die Bildschirmaufnahme tippen.
+1. Am Fernseher **TV Spiegeln** öffnen. Dort steht „Bereit zum Empfangen“.
+2. Am iPhone **TV Spiegeln** öffnen. Der Fernseher erscheint unter „Fernseher gefunden“.
+3. **Übertragung starten** → im System-Dialog **Übertragung starten**.
+4. Zum Beenden auf die rote Statusleiste bzw. in der Kontrollzentrale auf die Bildschirmaufnahme tippen.
 
-Tipp: Die Bildschirmaufnahme lässt sich auch direkt aus der **Kontrollzentrale** starten:
-Bildschirmaufnahme-Symbol lange drücken und „TV Spiegeln“ wählen.
+## Tipps & Grenzen
 
-## Gut zu wissen / Grenzen
-
-* **Verzögerung von etwa 2 bis 4 Sekunden.** Das liegt am Live-Stream-Format (HLS), das der Standard-Cast-Empfänger
-  versteht. Für Fotos, Videos, Präsentationen und Surfen passt das, für schnelle Spiele nicht.
-* **Kein Ton** in dieser Version. Bei Videos gilt: Am besten den Ton über das iPhone oder Bluetooth abspielen.
-* Geschützte Inhalte (Netflix, Disney+, Apple TV+ usw.) erscheinen bei jeder Bildschirmaufnahme **schwarz**. Das ist eine iOS-Sperre.
-  Solche Apps haben meist einen eigenen Cast-Knopf.
-* Wenn das iPhone gesperrt wird, stoppt iOS die Übertragung. Eventuell *Automatische Sperre* hochsetzen.
-* Hochformat-Inhalte erscheinen mittig mit schwarzen Rändern. Querformat-Videos und -Apps füllen den TV.
-* Stürzt die Übertragung sofort ab (iOS gibt Extensions nur ca. 50 MB Speicher), in
-  `Broadcast/StreamConfig.swift` die Auflösung auf `1280 × 720` und die Bitrate auf `3_000_000` senken.
-
-## Fehlerbehebung
-
-| Problem | Lösung |
-|---|---|
-| TV wird nicht gefunden | Selbes WLAN? Lokales Netzwerk erlaubt (*Einstellungen → Datenschutz → Lokales Netzwerk*)? TV-Einstellung „Chromecast built-in“ aktiv? Kein Gast-WLAN bzw. keine „Client-Isolation“ im Router. |
-| TV zeigt nur das Cast-Symbol / Fehler | VPN am iPhone ausschalten. Router-Firewall darf Port 8080 im WLAN nicht blockieren. In der App auf „Erneut an TV senden“ tippen. |
-| „Übertragung starten“ zeigt die App nicht an | Bundle-ID der Extension muss exakt `<App-Bundle-ID>.broadcast` sein. App neu installieren. |
-
-## Projektstruktur
-
-```
-App/            iPhone-App (SwiftUI): TV-Auswahl, Steuerung, Google Cast
-Broadcast/      Broadcast-Upload-Extension: Aufnahme, H.264/HLS-Kodierung, HTTP-Server
-Config/         Info.plist-Dateien
-project.yml     XcodeGen-Projektdefinition
-Podfile         Google Cast SDK
-```
-
-## Alternative ohne eigene App
-
-Wenn du lieber gar nichts programmieren möchtest: Im Google Play Store des Fernsehers gibt es Apps wie
-**AirScreen**, die AirPlay auf dem TV nachrüsten. Dann geht das Spiegeln direkt über *Kontrollzentrale → Bildschirmsynchronisierung*,
-ganz ohne eigene iPhone-App.
+* **Ton**: Das iPhone spielt den Ton womöglich zusätzlich selbst ab. Dann das iPhone leise stellen.
+* **WLAN**: Am besten 5-GHz-WLAN, oder den Fernseher per LAN-Kabel an den Router anschließen.
+  Ruckelt es, in `Broadcast/StreamConfig.swift` `bitrate` auf `6_000_000` senken.
+* Stürzt die Übertragung sofort ab: dort `width/height` auf `1280`/`720` setzen.
+* Netflix, Disney+ usw. bleiben schwarz und stumm (iOS-Sperre).
+* Mehrere Fernseher mit geöffneter App: Das iPhone verbindet sich mit dem ersten gefundenen.
+* Die iPhone-App läuft mit kostenloser Apple-ID 7 Tage (siehe Sideloadly). Die Fernseher-App läuft unbegrenzt.
