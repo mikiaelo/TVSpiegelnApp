@@ -1,0 +1,45 @@
+name: iOS-App bauen (unsignierte IPA)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Werkzeuge installieren
+        run: |
+          brew install xcodegen
+          which pod || sudo gem install cocoapods
+
+      - name: Xcode-Projekt erzeugen
+        run: |
+          xcodegen generate
+          pod install || (pod repo update && pod install)
+
+      - name: App bauen (ohne Signatur)
+        run: |
+          xcodebuild \
+            -workspace TVSpiegeln.xcworkspace \
+            -scheme TVSpiegeln \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: IPA-Datei erstellen
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/TVSpiegeln.app Payload/
+          zip -qry TVSpiegeln.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TVSpiegeln-ipa
+          path: TVSpiegeln.ipa
