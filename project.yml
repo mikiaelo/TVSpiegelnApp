@@ -1,6 +1,6 @@
 name: TVSpiegeln
 options:
-  bundleIdPrefix: de.mikiaelo2026          # <- "meinname" an allen 3 Stellen gleich ersetzen
+  bundleIdPrefix: de.mikiaelo2026b          # <- "meinname" an allen 3 Stellen gleich ersetzen
   deploymentTarget:
     iOS: "17.0"
 settings:
@@ -18,7 +18,7 @@ targets:
     settings:
       base:
         INFOPLIST_FILE: Config/App-Info.plist
-        PRODUCT_BUNDLE_IDENTIFIER: de.mikiaelo2026.tvspiegeln
+        PRODUCT_BUNDLE_IDENTIFIER: de.mikiaelo2026b.tvspiegeln
         GENERATE_INFOPLIST_FILE: NO
     dependencies:
       - target: TVSpiegelnBroadcast
@@ -31,7 +31,7 @@ targets:
     settings:
       base:
         INFOPLIST_FILE: Config/Broadcast-Info.plist
-        PRODUCT_BUNDLE_IDENTIFIER: de.mikiaelo2026.tvspiegeln.broadcast
+        PRODUCT_BUNDLE_IDENTIFIER: de.mikiaelo2026b.tvspiegeln.broadcast
         GENERATE_INFOPLIST_FILE: NO
     dependencies:
       - sdk: ReplayKit.framework
