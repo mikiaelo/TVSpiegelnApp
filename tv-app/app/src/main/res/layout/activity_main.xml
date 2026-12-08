@@ -54,4 +54,15 @@
             android:textColor="#7D8496"
             android:textSize="16sp" />
     </LinearLayout>
+    <TextView
+        android:id="@+id/stats"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:layout_margin="16dp"
+        android:background="#B0000000"
+        android:fontFamily="monospace"
+        android:padding="12dp"
+        android:textColor="#FFFFFF"
+        android:textSize="14sp" />
 </FrameLayout>

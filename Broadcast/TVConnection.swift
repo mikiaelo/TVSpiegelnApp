@@ -51,6 +51,9 @@ final class TVConnection {
                     return
                 }
             } else if self.bytesInFlight > StreamConfig.maxBytesInFlight * 2 {
+                // Auch ein verworfenes Schlüsselbild bedeutet: alle folgenden Bilder
+                // wären kaputt -> bis zum nächsten Schlüsselbild nichts senden
+                self.waitingForKeyframe = true
                 self.onNeedKeyframe?()
                 return
             }
@@ -127,10 +130,14 @@ final class TVConnection {
         connection.start(queue: queue)
     }
 
-    /// Erkennt, wenn der Fernseher die Verbindung schließt.
+    /// Erkennt, wenn der Fernseher die Verbindung schließt. Jedes Byte vom Fernseher
+    /// bedeutet: „Mir fehlt ein Bild, bitte ein neues Schlüsselbild senden.“
     private func receiveLoop(_ connection: NWConnection) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 1024) { [weak self] _, _, isComplete, error in
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 1024) { [weak self] data, _, isComplete, error in
             guard let self, connection === self.connection else { return }
+            if let data, !data.isEmpty {
+                self.onNeedKeyframe?()
+            }
             if isComplete || error != nil {
                 connection.cancel()
             } else {

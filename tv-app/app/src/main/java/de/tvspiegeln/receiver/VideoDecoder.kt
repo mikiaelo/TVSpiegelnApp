@@ -13,7 +13,11 @@ import java.util.concurrent.TimeUnit
  * Hardware-H.264-Decoder, der jedes Bild sofort anzeigt (keine Pufferung).
  * Staut sich etwas auf, werden Bilder bis zum nächsten Schlüsselbild verworfen.
  */
-class VideoDecoder(private val surface: Surface, private val onFirstFrame: () -> Unit) {
+class VideoDecoder(
+    private val surface: Surface,
+    private val onFirstFrame: () -> Unit,
+    private val onNeedKeyframe: () -> Unit,
+) {
 
     private class Item(
         val isConfig: Boolean,
@@ -32,6 +36,17 @@ class VideoDecoder(private val surface: Surface, private val onFirstFrame: () ->
     private var currentConfig: ByteArray? = null
     private var waitingForKeyframe = true
     private var firstFrameShown = false
+    private var lastKeyframeRequest = 0L
+
+    // Statistik für die Diagnose-Anzeige
+    @Volatile var framesReceived = 0; private set
+    @Volatile var keyframesReceived = 0; private set
+    @Volatile var framesDecoded = 0; private set
+    @Volatile var framesDropped = 0; private set
+    @Volatile var keyframeRequests = 0; private set
+    @Volatile var decoderErrors = 0; private set
+    @Volatile var codecName = "–"; private set
+    @Volatile var lowLatencyActive = false; private set
     private val thread = Thread({ loop() }, "video-decoder")
 
     init { thread.start() }
@@ -41,6 +56,8 @@ class VideoDecoder(private val surface: Surface, private val onFirstFrame: () ->
     }
 
     fun decode(data: ByteArray, timestampUs: Long, isKeyframe: Boolean) {
+        framesReceived++
+        if (isKeyframe) keyframesReceived++
         queue.offer(Item(false, data, timestampUs, isKeyframe))
     }
 
@@ -65,6 +82,7 @@ class VideoDecoder(private val surface: Surface, private val onFirstFrame: () ->
                         handle(item, info)
                     } catch (e: Exception) {
                         Log.w(TAG, "Decoder-Fehler, starte neu", e)
+                        decoderErrors++
                         releaseCodec()
                     }
                 }
@@ -90,11 +108,14 @@ class VideoDecoder(private val surface: Surface, private val onFirstFrame: () ->
             return
         }
 
-        val c = codec ?: return
-        if (waitingForKeyframe && !item.isKeyframe) return
+        val c = codec
+        if (c == null) { framesDropped++; requestKeyframe(); return }
+        if (waitingForKeyframe && !item.isKeyframe) { framesDropped++; requestKeyframe(); return }
         if (!item.isKeyframe && queue.size > MAX_BACKLOG) {
             // Decoder kommt nicht hinterher -> lieber springen als verzögern
             waitingForKeyframe = true
+            framesDropped++
+            requestKeyframe()
             return
         }
         waitingForKeyframe = false
@@ -105,18 +126,29 @@ class VideoDecoder(private val surface: Surface, private val onFirstFrame: () ->
             index = c.dequeueInputBuffer(5_000)
             if (index < 0) drain(c, info)
         }
-        if (index < 0) { waitingForKeyframe = true; return }
+        if (index < 0) { waitingForKeyframe = true; framesDropped++; requestKeyframe(); return }
 
         val buffer = c.getInputBuffer(index) ?: return
         buffer.clear()
         if (item.data.size > buffer.capacity()) {
             c.queueInputBuffer(index, 0, 0, item.timestampUs, 0)
             waitingForKeyframe = true
+            framesDropped++
+            requestKeyframe()
             return
         }
         buffer.put(item.data)
         val flags = if (item.isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
         c.queueInputBuffer(index, 0, item.data.size, item.timestampUs, flags)
+    }
+
+    /** Bittet das iPhone um ein neues Schlüsselbild (höchstens alle 250 ms). */
+    private fun requestKeyframe() {
+        val now = System.currentTimeMillis()
+        if (now - lastKeyframeRequest < 250) return
+        lastKeyframeRequest = now
+        keyframeRequests++
+        onNeedKeyframe()
     }
 
     private fun drain(c: MediaCodec, info: MediaCodec.BufferInfo) {
@@ -125,6 +157,7 @@ class VideoDecoder(private val surface: Surface, private val onFirstFrame: () ->
             when {
                 index >= 0 -> {
                     c.releaseOutputBuffer(index, true)   // sofort anzeigen
+                    framesDecoded++
                     if (!firstFrameShown) { firstFrameShown = true; onFirstFrame() }
                 }
                 index == MediaCodec.INFO_TRY_AGAIN_LATER -> return
@@ -142,18 +175,18 @@ class VideoDecoder(private val surface: Surface, private val onFirstFrame: () ->
             if (lowLatency) {
                 if (Build.VERSION.SDK_INT >= 30) setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
                 setInteger(MediaFormat.KEY_PRIORITY, 0)
-                // Herstellerspezifische Schalter (werden ignoriert, wenn unbekannt)
-                setInteger("vendor.low-latency.enable", 1)
-                setInteger("vdec-lowlatency", 1)
             }
         }
         val c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        codecName = c.name
         try {
             c.configure(format(true), surface, null, 0)
+            lowLatencyActive = Build.VERSION.SDK_INT >= 30
         } catch (e: Exception) {
             Log.w(TAG, "Low-Latency-Modus nicht unterstützt, normaler Modus", e)
             c.reset()
             c.configure(format(false), surface, null, 0)
+            lowLatencyActive = false
         }
         c.start()
         codec = c

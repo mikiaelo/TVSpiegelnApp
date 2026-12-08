@@ -32,6 +32,15 @@ class MirrorServer(private val listener: Listener) {
         Thread({ acceptLoop() }, "mirror-accept").start()
     }
 
+    /** Schickt dem iPhone ein Byte = Bitte um ein neues Schlüsselbild. */
+    fun requestKeyframe() {
+        val socket = client ?: return
+        try {
+            synchronized(this) { socket.getOutputStream().apply { write(1); flush() } }
+        } catch (_: Exception) {
+        }
+    }
+
     fun stop() {
         running = false
         runCatching { serverSocket?.close() }

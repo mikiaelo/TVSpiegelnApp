@@ -7,6 +7,9 @@ import android.net.nsd.NsdServiceInfo
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.KeyEvent
 import android.provider.Settings
 import android.util.Log
 import android.view.SurfaceHolder
@@ -23,6 +26,14 @@ class MainActivity : Activity(), SurfaceHolder.Callback, MirrorServer.Listener {
     private lateinit var title: TextView
     private lateinit var hint: TextView
     private lateinit var info: TextView
+    private lateinit var stats: TextView
+    private val handler = Handler(Looper.getMainLooper())
+    private val statsUpdater = object : Runnable {
+        override fun run() {
+            updateStats()
+            handler.postDelayed(this, 1000)
+        }
+    }
 
     private var server: MirrorServer? = null
     private var decoder: VideoDecoder? = null
@@ -44,6 +55,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback, MirrorServer.Listener {
         title = findViewById(R.id.title)
         hint = findViewById(R.id.hint)
         info = findViewById(R.id.info)
+        stats = findViewById(R.id.stats)
         findViewById<SurfaceView>(R.id.video).holder.addCallback(this)
         nsdManager = getSystemService(Context.NSD_SERVICE) as NsdManager
         showWaiting()
@@ -52,10 +64,41 @@ class MainActivity : Activity(), SurfaceHolder.Callback, MirrorServer.Listener {
     // MARK: Surface-Lebenszyklus = Empfänger-Lebenszyklus
 
     override fun surfaceCreated(holder: SurfaceHolder) {
-        decoder = VideoDecoder(holder.surface) { runOnUiThread { overlay.visibility = View.GONE } }
+        decoder = VideoDecoder(
+            holder.surface,
+            onFirstFrame = { runOnUiThread { overlay.visibility = View.GONE } },
+            onNeedKeyframe = { server?.requestKeyframe() },
+        )
         audio = AudioPlayer()
         acquireMulticastLock()
         server = MirrorServer(this).also { it.start() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        handler.post(statsUpdater)
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(statsUpdater)
+        super.onPause()
+    }
+
+    /** OK-Taste der Fernbedienung blendet die Diagnose-Anzeige ein/aus. */
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        if (keyCode == KeyEvent.KEYCODE_DPAD_CENTER || keyCode == KeyEvent.KEYCODE_ENTER) {
+            stats.visibility = if (stats.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            return true
+        }
+        return super.onKeyDown(keyCode, event)
+    }
+
+    private fun updateStats() {
+        val d = decoder ?: return
+        stats.text = "Empfangen: ${d.framesReceived} Bilder (${d.keyframesReceived} Schlüsselbilder)\n" +
+            "Angezeigt: ${d.framesDecoded}   Verworfen: ${d.framesDropped}\n" +
+            "Schlüsselbild angefordert: ${d.keyframeRequests}   Fehler: ${d.decoderErrors}\n" +
+            "Decoder: ${d.codecName}   Low-Latency: ${if (d.lowLatencyActive) "an" else "aus"}"
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit

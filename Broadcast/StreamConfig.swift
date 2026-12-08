@@ -9,11 +9,11 @@ enum StreamConfig {
     static let width = 1920
     static let height = 1080
     static let fps = 60
-    static let bitrate = 10_000_000
+    static let bitrate = 6_000_000
     /// Abstand der Schlüsselbilder (Sekunden). Kleiner = schnellere Erholung nach WLAN-Aussetzern.
-    static let keyframeSeconds = 2.0
+    static let keyframeSeconds = 1.0
     /// Ab so vielen noch nicht gesendeten Bytes werden Bilder verworfen (WLAN überlastet).
-    static let maxBytesInFlight = 2_000_000
+    static let maxBytesInFlight = 1_500_000
     /// Nach so vielen Sekunden ohne Fernseher wird die Übertragung mit Hinweis beendet.
     static let connectTimeout = 20.0
 }
