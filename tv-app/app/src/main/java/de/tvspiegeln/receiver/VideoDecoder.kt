@@ -17,7 +17,19 @@ class VideoDecoder(
     private val surface: Surface,
     private val onFirstFrame: () -> Unit,
     private val onNeedKeyframe: () -> Unit,
+    lowLatency: Boolean,
 ) {
+    /** Low-Latency-Modus des Hardware-Decoders (umschaltbar, Decoder wird neu erstellt). */
+    @Volatile var lowLatencyPreferred = lowLatency; private set
+    @Volatile private var recreateRequested = false
+    private var lastConfig: Item? = null
+    val probe = KeyframeProbe()
+
+    fun setLowLatency(enabled: Boolean) {
+        lowLatencyPreferred = enabled
+        recreateRequested = true
+    }
+
 
     private class Item(
         val isConfig: Boolean,
@@ -67,6 +79,7 @@ class VideoDecoder(
     }
 
     fun release() {
+        probe.release()
         running = false
         thread.interrupt()
         runCatching { thread.join(500) }
@@ -76,6 +89,15 @@ class VideoDecoder(
         val info = MediaCodec.BufferInfo()
         try {
             while (running) {
+                if (recreateRequested) {
+                    recreateRequested = false
+                    lastConfig?.let {
+                        runCatching { createCodec(it.width, it.height, it.sps!!, it.pps!!) }
+                            .onFailure { e -> Log.w(TAG, "Neustart fehlgeschlagen", e); decoderErrors++ }
+                        currentConfig = it.data
+                        requestKeyframe()
+                    }
+                }
                 val item = queue.poll(5, TimeUnit.MILLISECONDS)
                 if (item != null) {
                     try {
@@ -101,6 +123,7 @@ class VideoDecoder(
                 firstFrameShown = false
                 return
             }
+            lastConfig = item
             if (codec == null || !item.data.contentEquals(currentConfig)) {
                 createCodec(item.width, item.height, item.sps!!, item.pps!!)
                 currentConfig = item.data
@@ -119,6 +142,9 @@ class VideoDecoder(
             return
         }
         waitingForKeyframe = false
+        if (item.isKeyframe) {
+            lastConfig?.let { probe.submit(it.width, it.height, it.sps!!, it.pps!!, it.data, item.data) }
+        }
 
         var index = -1
         val deadline = System.nanoTime() + 100_000_000L
@@ -179,12 +205,17 @@ class VideoDecoder(
         }
         val c = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
         codecName = c.name
-        try {
-            c.configure(format(true), surface, null, 0)
-            lowLatencyActive = Build.VERSION.SDK_INT >= 30
-        } catch (e: Exception) {
-            Log.w(TAG, "Low-Latency-Modus nicht unterstützt, normaler Modus", e)
-            c.reset()
+        if (lowLatencyPreferred) {
+            try {
+                c.configure(format(true), surface, null, 0)
+                lowLatencyActive = Build.VERSION.SDK_INT >= 30
+            } catch (e: Exception) {
+                Log.w(TAG, "Low-Latency-Modus nicht unterstützt, normaler Modus", e)
+                c.reset()
+                c.configure(format(false), surface, null, 0)
+                lowLatencyActive = false
+            }
+        } else {
             c.configure(format(false), surface, null, 0)
             lowLatencyActive = false
         }

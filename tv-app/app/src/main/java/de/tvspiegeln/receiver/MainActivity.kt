@@ -42,6 +42,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback, MirrorServer.Listener {
     private var registration: NsdManager.RegistrationListener? = null
     private var multicastLock: WifiManager.MulticastLock? = null
 
+    private val prefs by lazy { getSharedPreferences("einstellungen", Context.MODE_PRIVATE) }
+
     private val tvName: String by lazy {
         val name = if (Build.VERSION.SDK_INT >= 25) Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) else null
         name?.takeIf { it.isNotBlank() } ?: "Philips TV"
@@ -68,6 +70,7 @@ class MainActivity : Activity(), SurfaceHolder.Callback, MirrorServer.Listener {
             holder.surface,
             onFirstFrame = { runOnUiThread { overlay.visibility = View.GONE } },
             onNeedKeyframe = { server?.requestKeyframe() },
+            lowLatency = prefs.getBoolean(PREF_LOW_LATENCY, false),
         )
         audio = AudioPlayer()
         acquireMulticastLock()
@@ -90,6 +93,15 @@ class MainActivity : Activity(), SurfaceHolder.Callback, MirrorServer.Listener {
             stats.visibility = if (stats.visibility == View.VISIBLE) View.GONE else View.VISIBLE
             return true
         }
+        if (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN) {
+            val d = decoder ?: return true
+            val enabled = !d.lowLatencyPreferred
+            d.setLowLatency(enabled)
+            prefs.edit().putBoolean(PREF_LOW_LATENCY, enabled).apply()
+            stats.visibility = View.VISIBLE
+            updateStats()
+            return true
+        }
         return super.onKeyDown(keyCode, event)
     }
 
@@ -98,7 +110,8 @@ class MainActivity : Activity(), SurfaceHolder.Callback, MirrorServer.Listener {
         stats.text = "Empfangen: ${d.framesReceived} Bilder (${d.keyframesReceived} Schlüsselbilder)\n" +
             "Angezeigt: ${d.framesDecoded}   Verworfen: ${d.framesDropped}\n" +
             "Schlüsselbild angefordert: ${d.keyframeRequests}   Fehler: ${d.decoderErrors}\n" +
-            "Decoder: ${d.codecName}   Low-Latency: ${if (d.lowLatencyActive) "an" else "aus"}"
+            "Decoder: ${d.codecName}   Low-Latency: ${if (d.lowLatencyPreferred) "an" else "aus"} (Pfeil ↑/↓)\n" +
+            "Test-Helligkeit: ${if (d.probe.brightness >= 0) d.probe.brightness.toString() else "–"} (${d.probe.status})"
     }
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
@@ -193,5 +206,6 @@ class MainActivity : Activity(), SurfaceHolder.Callback, MirrorServer.Listener {
     companion object {
         private const val TAG = "TVSpiegeln"
         private const val SERVICE_TYPE = "_tvspiegeln._tcp"
+        private const val PREF_LOW_LATENCY = "low_latency"
     }
 }
