@@ -29,7 +29,17 @@ final class FrameRenderer {
     func render(_ source: CVPixelBuffer, orientation: CGImagePropertyOrientation) -> CVPixelBuffer? {
         guard let pool else { return nil }
         var image = CIImage(cvPixelBuffer: source)
-        if orientation != .up { image = image.oriented(orientation) }
+        // ReplayKit meldet bei Querformat die Drehrichtung aus Sicht des Bildschirms;
+        // zum Aufrichten muss in die Gegenrichtung gedreht werden (sonst steht das Bild auf dem Kopf).
+        let upright: CGImagePropertyOrientation
+        switch orientation {
+        case .left: upright = .right
+        case .right: upright = .left
+        case .leftMirrored: upright = .rightMirrored
+        case .rightMirrored: upright = .leftMirrored
+        default: upright = orientation
+        }
+        if upright != .up { image = image.oriented(upright) }
 
         let extent = image.extent
         let scale = min(CGFloat(width) / extent.width, CGFloat(height) / extent.height)
